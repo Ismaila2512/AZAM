@@ -12,7 +12,7 @@ cat << XML > "$PLIST"
     <key>ProgramArguments</key>
     <array>
         <string>$PWD/venv/bin/python</string>
-        <string>$PWD/export_pdf.py</string>
+        <string>$PWD/scripts/export_pdf.py</string>
     </array>
     <key>WorkingDirectory</key>
     <string>$PWD</string>

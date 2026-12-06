@@ -70,7 +70,7 @@ def extract_company_from_subject(subject):
     """
     try:
         response = client.models.generate_content(
-            model='gemini-3.5-flash',
+            model='gemini-3.5-flash-lite',
             contents=[prompt],
             config=types.GenerateContentConfig(response_mime_type="application/json")
         )
@@ -210,9 +210,12 @@ def fetch_and_process():
         mail = imaplib.IMAP4_SSL("imap.gmail.com")
         mail.login(GMAIL_USER, GMAIL_PASS)
         mail.select("inbox")
-        status, messages = mail.search(None, '(UNSEEN FROM "cdc")')
+        since_date = (datetime.date.today() - datetime.timedelta(days=7)).strftime("%d-%b-%Y")
+        status, messages = mail.search(None, f'(UNSEEN FROM "cdc" SINCE {since_date})')
         if messages and messages[0]:
-            email_ids = messages[0].split()
+            email_ids = messages[0].split()[-30:]
+            tmp_dir = os.path.join(os.path.dirname(__file__), "logs", "tmp_xlsx")
+            os.makedirs(tmp_dir, exist_ok=True)
             for eid in email_ids:
                 res, msg = mail.fetch(eid, "(BODY.PEEK[])")
                 for response_part in msg:
@@ -226,7 +229,7 @@ def fetch_and_process():
                                 continue
                             filename = part.get_filename()
                             if filename and (filename.endswith(".xlsx") or filename.endswith(".xls")):
-                                filepath = os.path.join(os.getcwd(), filename)
+                                filepath = os.path.join(tmp_dir, os.path.basename(filename))
                                 with open(filepath, "wb") as f:
                                     f.write(part.get_payload(decode=True))
                                 xlsxs.append(filepath)

@@ -48,15 +48,16 @@ def fetch_cdc_emails():
         mail.select("inbox")
     except Exception as e:
         print("IMAP Login failed!", e)
-        return []
+        exit(1)
 
-    status, messages = mail.search(None, '(UNSEEN FROM "cdc")')
+    since_date = (datetime.date.today() - datetime.timedelta(days=7)).strftime("%d-%b-%Y")
+    status, messages = mail.search(None, f'(UNSEEN FROM "cdc" SINCE {since_date})')
     if not messages or not messages[0]:
         print("No unread CDC emails found.")
-        return []
+        return [], mail
         
-    email_ids = messages[0].split()
-    print(f"Found {len(email_ids)} unread CDC emails.")
+    email_ids = messages[0].split()[-25:] # Process up to 25 newest emails per run to stay within timeouts
+    print(f"Found {len(messages[0].split())} unread CDC emails (last 7 days); processing {len(email_ids)}.")
     
     extracted_jobs = []
     
@@ -151,7 +152,7 @@ def check_eligibility_with_gemini(job_data, profile):
     gemini_contents.append(prompt)
     
     response = client.models.generate_content(
-        model='gemini-3.5-flash',
+        model='gemini-3.5-flash-lite',
         contents=gemini_contents,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -181,9 +182,15 @@ def main():
         
     for job in jobs:
         print(f"Processing email: {job['subject']}")
+        c = conn.cursor()
+        c.execute("SELECT 1 FROM internships WHERE email_id = ?", (job['subject'],))
+        if c.fetchone():
+            print(f"Already in DB, skipping Gemini upload: {job['subject']}")
+            if mail and 'eid' in job:
+                mail.store(job['eid'], '+FLAGS', '\\Seen')
+            continue
         result = check_eligibility_with_gemini(job, profile)
         if result:
-            c = conn.cursor()
             try:
                 c.execute("""
                     INSERT INTO internships 
